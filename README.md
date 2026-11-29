@@ -9,20 +9,7 @@
 4. আপনি `/admin` প্যানেলে TrxID মিলিয়ে **অনুমোদন** দেন।
 5. সাথে সাথে ব্যবহারকারীর পেজে **ওয়াটারমার্ক ছাড়া PDF ডাউনলোড** বাটন আসে (যতবার খুশি)।
 
-## ফ্রিতে চালু করুন (Render + Neon, ডোমেইন লাগবে না)
-১. **GitHub** (github.com) — অ্যাকাউন্ট খুলুন → New repository → নাম `udyog-form` → **Private** → Create।
-   তারপর "uploading an existing file" চেপে এই zip-এর ভেতরের সব ফাইল ও ফোল্ডার টেনে দিন → Commit।
-২. **Neon** (neon.com) — ফ্রি অ্যাকাউন্ট → New Project (Region: Singapore) → **Connection string** কপি করুন
-   (দেখতে এমন: `postgresql://...neon.tech/neondb?sslmode=require`)।
-৩. **Render** (render.com) — GitHub দিয়ে সাইন ইন → **New → Blueprint** → `udyog-form` রিপো বেছে নিন।
-   চাইলে দুটো ঘর: `DATABASE_URL` = Neon-এর লিংক, `ADMIN_PASS` = আপনার শক্ত পাসওয়ার্ড → **Apply**।
-৪. ৫–১০ মিনিট পর লিংক পাবেন: `https://udyog-form.onrender.com` (নাম আগে থেকে নেওয়া থাকলে একটু ভিন্ন হবে)।
-   অ্যাডমিন: `https://udyog-form.onrender.com/admin` (ইউজার: admin)।
-
-**ফ্রি প্ল্যানের সীমা:** ১৫ মিনিট কেউ না ঢুকলে সাইট ঘুমিয়ে যায়; পরের ভিজিটে চালু হতে প্রায় ১ মিনিট লাগে।
-সব আবেদন Neon ডেটাবেসে থাকে, তাই রিস্টার্টে কিছু হারায় না। পরে মাসিক অল্প খরচে Render "Starter" নিলে ঘুমানো বন্ধ হবে।
-
-## নিজের সার্ভারে চালাতে চাইলে
+## চালানোর জন্য যা লাগবে
 - একটি VPS / ক্লাউড সার্ভার (Ubuntu), **Node.js 18 বা নতুন**। শেয়ার্ড cPanel (শুধু PHP) হোস্টিংয়ে চলবে না।
 - একটি ডোমেইন ও HTTPS (ব্যক্তিগত তথ্য ও NID থাকে, তাই HTTPS অবশ্যই লাগবে)।
 
