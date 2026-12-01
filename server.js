@@ -13,7 +13,7 @@ const cfg = {
   // একাধিক নম্বর থাকলে কমা দিয়ে আলাদা করুন (যেমন: 01744311005,01760168676)
   bkash: (process.env.BKASH_NUMBER || '01744311005,01760168676,01709002113').split(',').map((x) => x.trim()).filter(Boolean),
   nagad: process.env.NAGAD_NUMBER || '01744311005',
-  rocket: process.env.ROCKET_NUMBER || '01744311005',
+  rocket: process.env.ROCKET_NUMBER || '013406018236',
   helpline: process.env.HELPLINE_NUMBER || '01340601823',
   adminUser: process.env.ADMIN_USER || 'admin',
   adminPass: process.env.ADMIN_PASS || '',
@@ -73,7 +73,8 @@ app.post('/api/applications/:id/payment', (req, res) => {
 // ---------- bKash numbers: env list + admin-added; at most 2 active at a time ----------
 function bkashState() {
   const st = store.getSettings();
-  const list = [...new Set([...cfg.bkash, ...(st.bkashExtra || [])])];
+  const gone = st.bkashRemoved || [];
+  const list = [...new Set([...cfg.bkash, ...(st.bkashExtra || [])])].filter((n) => !gone.includes(n));
   let active = (st.bkashActive || []).filter((n) => list.includes(n));
   if (!active.length) active = list.slice(0, 2);
   return { list, active: active.slice(0, 2) };
@@ -126,7 +127,8 @@ function adminAuth(req, res, next) {
 
 function bkashPanel(msg) {
   const { list, active } = bkashState();
-  const boxes = list.map((n) => `<label class="chk"><input type="checkbox" name="num" value="${esc(n)}" ${active.includes(n) ? 'checked' : ''}> ${esc(n)}</label>`).join('');
+  const boxes = list.map((n) => `<div class="chk-row"><label class="chk"><input type="checkbox" name="num" value="${esc(n)}" ${active.includes(n) ? 'checked' : ''}> ${esc(n)}</label>
+    <button class="btn small danger" formaction="/admin/bkash-remove" name="remove" value="${esc(n)}" onclick="return confirm('${esc(n)} নম্বরটি মুছে ফেলবেন?')">মুছুন</button></div>`).join('');
   return `<div class="paybox"><h3>বিকাশ নম্বর (একসাথে সর্বোচ্চ ২টি চালু)</h3>
   ${msg ? `<div class="err">${esc(msg)}</div>` : ''}
   <form method="post" action="/admin/bkash">${boxes}
@@ -144,11 +146,25 @@ app.post('/admin/bkash', adminAuth, (req, res) => {
   res.redirect('/admin?msg=' + encodeURIComponent('সেভ হয়েছে।'));
 });
 
+app.post('/admin/bkash-remove', adminAuth, (req, res) => {
+  const n = String(req.body.remove || '');
+  const { list } = bkashState();
+  if (!list.includes(n)) return res.redirect('/admin');
+  if (list.length <= 1) return res.redirect('/admin?msg=' + encodeURIComponent('শেষ নম্বরটি মুছা যাবে না।'));
+  const st = store.getSettings();
+  st.bkashExtra = (st.bkashExtra || []).filter((x) => x !== n);
+  st.bkashRemoved = [...new Set([...(st.bkashRemoved || []), n])];
+  st.bkashActive = (st.bkashActive || []).filter((x) => x !== n);
+  store.saveSettings(st);
+  res.redirect('/admin?msg=' + encodeURIComponent('নম্বর মুছে ফেলা হয়েছে।'));
+});
+
 app.post('/admin/bkash-add', adminAuth, (req, res) => {
   const n = String(req.body.number || '').replace(/\D/g, '');
   if (!/^01[3-9]\d{8}$/.test(n)) return res.redirect('/admin?msg=' + encodeURIComponent('নম্বর সঠিক নয়।'));
   const st = store.getSettings();
-  if (!bkashState().list.includes(n)) st.bkashExtra = [...(st.bkashExtra || []), n];
+  st.bkashRemoved = (st.bkashRemoved || []).filter((x) => x !== n);
+  if (!bkashState().list.includes(n) && !cfg.bkash.includes(n)) st.bkashExtra = [...(st.bkashExtra || []), n];
   store.saveSettings(st);
   res.redirect('/admin?msg=' + encodeURIComponent('নম্বর যোগ হয়েছে। এবার চালু করতে টিক দিয়ে সেভ করুন।'));
 });
