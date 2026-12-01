@@ -8,6 +8,8 @@
 body{margin:0;font-family:LT,BN,system-ui,sans-serif;background:var(--bg);color:var(--text);font-size:16px;line-height:1.55;padding-bottom:96px}
 .wrap{max-width:860px;margin:0 auto;padding:0 14px}
 .top{background:var(--navy);color:#fff;padding:14px 0;font-size:18px}
+.top .wrap{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.top .help{color:#fff;text-decoration:none;font-size:14px;background:rgba(255,255,255,.15);border-radius:20px;padding:4px 12px}
 .notice{background:#fff8e6;border:1px solid #f0d9a0;border-radius:12px;padding:12px 14px;margin:14px 0;font-size:14px;color:#6a4b00}
 
 .progress-card{background:#fff;border-radius:16px;padding:14px;margin-bottom:14px;box-shadow:0 1px 4px rgba(0,0,0,.05)}

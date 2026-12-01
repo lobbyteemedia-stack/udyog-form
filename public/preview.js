@@ -18,7 +18,8 @@
   document.fonts.ready.then(fit);
 
   function payForm(note) {
-    const nums = [cfg.bkash && `বিকাশ: <b>${cfg.bkash}</b>`, cfg.nagad && `নগদ: <b>${cfg.nagad}</b>`].filter(Boolean).join(' &nbsp;|&nbsp; ');
+    const bk = (cfg.bkash || []).map((n) => `<b>${n}</b>`).join(' / ');
+    const nums = [bk && `বিকাশ: ${bk}`, cfg.nagad && `নগদ: <b>${cfg.nagad}</b>`, cfg.rocket && `রকেট: <b>${cfg.rocket}</b>`].filter(Boolean).join(' &nbsp;|&nbsp; ');
     box.innerHTML = `
       <h3>ডাউনলোডের জন্য ৳${bn(cfg.price)} পেমেন্ট করুন</h3>
       ${note ? `<div class="err">আগের পেমেন্ট বাতিল হয়েছে: ${note.replace(/</g, '&lt;')}</div>` : ''}
@@ -28,7 +29,7 @@
         <li>যাচাইয়ের পর এই পেজেই ডাউনলোড বাটন আসবে। পেজটির লিংক সংরক্ষণ করে রাখুন।</li>
       </ol>
       <form id="pf" class="payform">
-        <select name="method" required>${cfg.bkash ? '<option>বিকাশ</option>' : ''}${cfg.nagad ? '<option>নগদ</option>' : ''}</select>
+        <select name="method" required>${cfg.bkash && cfg.bkash.length ? '<option>বিকাশ</option>' : ''}${cfg.nagad ? '<option>নগদ</option>' : ''}${cfg.rocket ? '<option>রকেট</option>' : ''}</select>
         <input name="sender" inputmode="numeric" placeholder="যে নম্বর থেকে পাঠিয়েছেন (01XXXXXXXXX)" required>
         <input name="trxId" placeholder="TrxID (যেমন: 9JK4ABCD12)" required>
         <button class="btn">পেমেন্ট তথ্য জমা দিন</button>

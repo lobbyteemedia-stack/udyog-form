@@ -255,6 +255,7 @@
 
   fetch('/api/config').then((r) => r.json()).then((c) => {
     $('#site-name').textContent = c.site; document.title = c.site;
+    if (c.helpline) { const h = $('#helpline'); h.href = 'tel:' + c.helpline; h.textContent = '📞 হেল্পলাইন: ' + c.helpline; h.hidden = false; }
     $('#disclaimer').innerHTML = c.disclaimer.replace(/</g, '&lt;').replace(/\n/g, '<br>');
   });
   render();
