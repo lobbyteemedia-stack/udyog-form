@@ -11,7 +11,7 @@ const cfg = {
   price: +process.env.PRICE || 100,
   site: process.env.SITE_NAME || 'উদ্যোগ ফরম সহায়তা',
   // একাধিক নম্বর থাকলে কমা দিয়ে আলাদা করুন (যেমন: 01744311005,01760168676)
-  bkash: (process.env.BKASH_NUMBER || '01744311005,01760168676').split(',').map((x) => x.trim()).filter(Boolean),
+  bkash: (process.env.BKASH_NUMBER || '01744311005,01760168676,01709002113').split(',').map((x) => x.trim()).filter(Boolean),
   nagad: process.env.NAGAD_NUMBER || '01744311005',
   rocket: process.env.ROCKET_NUMBER || '01744311005',
   helpline: process.env.HELPLINE_NUMBER || '01340601823',
@@ -70,7 +70,16 @@ app.post('/api/applications/:id/payment', (req, res) => {
   res.json({ status: 'pending' });
 });
 
-app.get('/api/config', (req, res) => res.json({ price: cfg.price, site: cfg.site, bkash: cfg.bkash, nagad: cfg.nagad, rocket: cfg.rocket, helpline: cfg.helpline, disclaimer: DISCLAIMER }));
+// ---------- bKash numbers: env list + admin-added; at most 2 active at a time ----------
+function bkashState() {
+  const st = store.getSettings();
+  const list = [...new Set([...cfg.bkash, ...(st.bkashExtra || [])])];
+  let active = (st.bkashActive || []).filter((n) => list.includes(n));
+  if (!active.length) active = list.slice(0, 2);
+  return { list, active: active.slice(0, 2) };
+}
+
+app.get('/api/config', (req, res) => res.json({ price: cfg.price, site: cfg.site, bkash: bkashState().active, nagad: cfg.nagad, rocket: cfg.rocket, helpline: cfg.helpline, disclaimer: DISCLAIMER }));
 
 // ---------- Watermarked preview ----------
 app.get('/preview/:id', (req, res) => {
@@ -115,6 +124,35 @@ function adminAuth(req, res, next) {
   res.set('WWW-Authenticate', 'Basic realm="admin"').status(401).send('লগইন প্রয়োজন');
 }
 
+function bkashPanel(msg) {
+  const { list, active } = bkashState();
+  const boxes = list.map((n) => `<label class="chk"><input type="checkbox" name="num" value="${esc(n)}" ${active.includes(n) ? 'checked' : ''}> ${esc(n)}</label>`).join('');
+  return `<div class="paybox"><h3>বিকাশ নম্বর (একসাথে সর্বোচ্চ ২টি চালু)</h3>
+  ${msg ? `<div class="err">${esc(msg)}</div>` : ''}
+  <form method="post" action="/admin/bkash">${boxes}
+    <button class="btn small">চালু নম্বর সেভ করুন</button></form>
+  <form method="post" action="/admin/bkash-add" class="payform" style="margin-top:10px">
+    <input name="number" inputmode="numeric" placeholder="নতুন বিকাশ নম্বর যোগ করুন (01XXXXXXXXX)">
+    <button class="btn small ghost">যোগ করুন</button></form></div>`;
+}
+
+app.post('/admin/bkash', adminAuth, (req, res) => {
+  const { list } = bkashState();
+  const sel = [].concat(req.body.num || []).filter((n) => list.includes(n));
+  if (sel.length < 1 || sel.length > 2) return res.redirect('/admin?msg=' + encodeURIComponent('১টি বা ২টি নম্বর বেছে নিন।'));
+  const st = store.getSettings(); st.bkashActive = sel; store.saveSettings(st);
+  res.redirect('/admin?msg=' + encodeURIComponent('সেভ হয়েছে।'));
+});
+
+app.post('/admin/bkash-add', adminAuth, (req, res) => {
+  const n = String(req.body.number || '').replace(/\D/g, '');
+  if (!/^01[3-9]\d{8}$/.test(n)) return res.redirect('/admin?msg=' + encodeURIComponent('নম্বর সঠিক নয়।'));
+  const st = store.getSettings();
+  if (!bkashState().list.includes(n)) st.bkashExtra = [...(st.bkashExtra || []), n];
+  store.saveSettings(st);
+  res.redirect('/admin?msg=' + encodeURIComponent('নম্বর যোগ হয়েছে। এবার চালু করতে টিক দিয়ে সেভ করুন।'));
+});
+
 app.get('/admin', adminAuth, (req, res) => {
   const filter = req.query.f || 'pending';
   const apps = store.list().filter((a) => filter === 'all' || a.payment.status === filter);
@@ -135,6 +173,7 @@ app.get('/admin', adminAuth, (req, res) => {
 <title>অ্যাডমিন</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/style.css"></head><body>
 <header class="top"><div class="wrap"><b>${esc(cfg.site)} — অ্যাডমিন</b></div></header>
 <div class="wrap"><p class="hint">বিকাশ/নগদ/রকেট অ্যাপে TrxID ও টাকার পরিমাণ (৳${cfg.price}) মিলিয়ে তারপর অনুমোদন দিন।</p>
+${bkashPanel(req.query.msg)}
 <div class="tabs">${tabs}</div>
 <div class="table-wrap"><table class="admin"><tr><th>আবেদনকারী</th><th>মাধ্যম / নম্বর</th><th>TrxID</th><th>সময়</th><th>অবস্থা</th><th></th></tr>
 ${rows || '<tr><td colspan="6">কিছু নেই</td></tr>'}</table></div></div></body></html>`);

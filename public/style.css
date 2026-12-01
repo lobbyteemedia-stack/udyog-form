@@ -84,3 +84,5 @@ table.admin th,table.admin td{padding:10px;border-bottom:1px solid var(--line);t
 .small-in{width:90px;padding:5px 8px;font-size:13px;border-radius:8px}
 .st{padding:2px 9px;border-radius:12px;font-size:12px;background:#eee}
 .st-pending{background:#fff3d6;color:#8a5a00}.st-approved{background:#dcf3e4;color:var(--ok)}.st-rejected{background:#fde7e5;color:var(--err)}
+
+.chk{display:flex;align-items:center;gap:10px;font-weight:600;margin:8px 0}.chk input{width:auto}
