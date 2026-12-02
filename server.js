@@ -206,7 +206,8 @@ app.post('/admin/:id/:action(approve|reject)', adminAuth, (req, res) => {
 });
 
 // Remove old personal data daily
-setInterval(() => store.purgeOlderThan(cfg.keepDays), 864e5).unref();
-store.purgeOlderThan(cfg.keepDays);
-
-app.listen(cfg.port, () => console.log(`চালু হয়েছে: http://localhost:${cfg.port}  (অ্যাডমিন: /admin)`));
+store.init().then(() => {
+  setInterval(() => store.purgeOlderThan(cfg.keepDays), 864e5).unref();
+  store.purgeOlderThan(cfg.keepDays);
+  app.listen(cfg.port, () => console.log(`চালু হয়েছে: http://localhost:${cfg.port}  (অ্যাডমিন: /admin)`));
+}).catch((e) => { console.error('স্টোরেজ চালু করা যায়নি:', e); process.exit(1); });
