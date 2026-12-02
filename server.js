@@ -23,56 +23,61 @@ if (!cfg.adminPass) console.warn('⚠️  ADMIN_PASS সেট করা নে�
 
 const app = express();
 app.disable('x-powered-by');
+// Express 4 doesn't catch rejected promises from async handlers: forward them to the error middleware.
+for (const m of ['get', 'post', 'put']) {
+  const orig = app[m].bind(app);
+  app[m] = (p, ...hs) => orig(p, ...hs.map((h) => typeof h === 'function' ? (req, res, next) => Promise.resolve(h(req, res, next)).catch(next) : h));
+}
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: false }));
-app.get('/favicon.ico', (req, res) => res.redirect(301, '/favicon.svg'));
+app.get('/favicon.ico', async (req, res) => res.redirect(301, '/favicon.svg'));
 app.use(express.static(path.join(__dirname, 'public'), { index: 'index.html' }));
 
 const DISCLAIMER = `এটি বাংলাদেশ ব্যাংক বা কোনো সরকারি দপ্তরের ওয়েবসাইট নয়। এই সাইট শুধু "উদ্যোগ" কর্মসূচির আবেদন ফরম পূরণ ও PDF তৈরির একটি বেসরকারি সেবা।
 সরকারি আবেদন বিনামূল্যে — পূরণ করা ফরম প্রিন্ট করে আপনার উপজেলার তফসিলি ব্যাংক শাখায় নিজে জমা দিতে হবে।`;
 
-function owner(req, res) {
-  const a = store.get(req.params.id);
+async function owner(req, res) {
+  const a = await store.get(req.params.id);
   const tok = req.get('x-token') || req.query.t || req.body?.token;
   if (!store.checkToken(a, tok)) { res.status(404).send('পাওয়া যায়নি'); return null; }
   return a;
 }
 
 // ---------- Applicant API ----------
-app.post('/api/applications', (req, res) => {
-  const a = store.create(req.body.data || {});
+app.post('/api/applications', async (req, res) => {
+  const a = await store.create(req.body.data || {});
   res.json({ id: a.id, token: a.token });
 });
 
-app.put('/api/applications/:id', (req, res) => {
-  const a = owner(req, res); if (!a) return;
+app.put('/api/applications/:id', async (req, res) => {
+  const a = await owner(req, res); if (!a) return;
   if (a.payment.status === 'approved') return res.status(409).json({ error: 'পেমেন্ট অনুমোদিত হওয়ার পর পরিবর্তন করা যাবে না।' });
   a.data = req.body.data || {};
-  store.save(a);
+  await store.save(a);
   res.json({ ok: true });
 });
 
-app.get('/api/applications/:id', (req, res) => {
-  const a = owner(req, res); if (!a) return;
+app.get('/api/applications/:id', async (req, res) => {
+  const a = await owner(req, res); if (!a) return;
   res.json({ data: a.data, payment: { status: a.payment.status, note: a.payment.note || '' } });
 });
 
-app.post('/api/applications/:id/payment', (req, res) => {
-  const a = owner(req, res); if (!a) return;
+app.post('/api/applications/:id/payment', async (req, res) => {
+  const a = await owner(req, res); if (!a) return;
   const { method, sender, trxId } = req.body;
   if (!['বিকাশ', 'নগদ', 'রকেট'].includes(method)) return res.status(400).json({ error: 'পেমেন্ট মাধ্যম বেছে নিন।' });
   if (!/^01[3-9]\d{8}$/.test(String(sender || '').trim())) return res.status(400).json({ error: 'যে নম্বর থেকে টাকা পাঠিয়েছেন সেটি সঠিকভাবে লিখুন (১১ ডিজিট)।' });
   if (!/^[A-Za-z0-9]{8,12}$/.test(String(trxId || '').trim())) return res.status(400).json({ error: 'ট্রানজেকশন আইডি (TrxID) সঠিক নয়।' });
-  if (store.trxUsed(trxId, a.id)) return res.status(400).json({ error: 'এই TrxID আগে ব্যবহার করা হয়েছে।' });
+  if (await store.trxUsed(trxId, a.id)) return res.status(400).json({ error: 'এই TrxID আগে ব্যবহার করা হয়েছে।' });
   if (a.payment.status === 'approved') return res.json({ status: 'approved' });
   a.payment = { status: 'pending', method, sender: sender.trim(), trxId: trxId.trim().toUpperCase(), amount: cfg.price, submittedAt: new Date().toISOString() };
-  store.save(a);
+  await store.save(a);
   res.json({ status: 'pending' });
 });
 
 // ---------- bKash numbers: env list + admin-added; at most 2 active at a time ----------
-function bkashState() {
-  const st = store.getSettings();
+async function bkashState() {
+  const st = await store.getSettings();
   const gone = st.bkashRemoved || [];
   const list = [...new Set([...cfg.bkash, ...(st.bkashExtra || [])])].filter((n) => !gone.includes(n));
   let active = (st.bkashActive || []).filter((n) => list.includes(n));
@@ -80,11 +85,11 @@ function bkashState() {
   return { list, active: active.slice(0, 2) };
 }
 
-app.get('/api/config', (req, res) => res.json({ price: cfg.price, site: cfg.site, bkash: bkashState().active, nagad: cfg.nagad, rocket: cfg.rocket, helpline: cfg.helpline, disclaimer: DISCLAIMER }));
+app.get('/api/config', async (req, res) => res.json({ price: cfg.price, site: cfg.site, bkash: (await bkashState()).active, nagad: cfg.nagad, rocket: cfg.rocket, helpline: cfg.helpline, disclaimer: DISCLAIMER }));
 
 // ---------- Watermarked preview ----------
-app.get('/preview/:id', (req, res) => {
-  const a = owner(req, res); if (!a) return;
+app.get('/preview/:id', async (req, res) => {
+  const a = await owner(req, res); if (!a) return;
   res.set('Cache-Control', 'no-store');
   res.send(`<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>প্রিভিউ — ${esc(cfg.site)}</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/style.css"><style>${PREVIEW_CSS}
@@ -104,7 +109,7 @@ app.get('/preview/:id', (req, res) => {
 
 // ---------- Paid download ----------
 app.get('/download/:id', async (req, res) => {
-  const a = owner(req, res); if (!a) return;
+  const a = await owner(req, res); if (!a) return;
   if (a.payment.status !== 'approved') return res.status(402).send('পেমেন্ট অনুমোদনের পর ডাউনলোড করা যাবে।');
   try {
     const pdf = await renderFinalPdf(a.data);
@@ -125,8 +130,8 @@ function adminAuth(req, res, next) {
   res.set('WWW-Authenticate', 'Basic realm="admin"').status(401).send('লগইন প্রয়োজন');
 }
 
-function bkashPanel(msg) {
-  const { list, active } = bkashState();
+async function bkashPanel(msg) {
+  const { list, active } = await bkashState();
   const boxes = list.map((n) => `<div class="chk-row"><label class="chk"><input type="checkbox" name="num" value="${esc(n)}" ${active.includes(n) ? 'checked' : ''}> ${esc(n)}</label>
     <button class="btn small danger" formaction="/admin/bkash-remove" name="remove" value="${esc(n)}" onclick="return confirm('${esc(n)} নম্বরটি মুছে ফেলবেন?')">মুছুন</button></div>`).join('');
   return `<div class="paybox"><h3>বিকাশ নম্বর (একসাথে সর্বোচ্চ ২টি চালু)</h3>
@@ -138,40 +143,40 @@ function bkashPanel(msg) {
     <button class="btn small ghost">যোগ করুন</button></form></div>`;
 }
 
-app.post('/admin/bkash', adminAuth, (req, res) => {
-  const { list } = bkashState();
+app.post('/admin/bkash', adminAuth, async (req, res) => {
+  const { list } = await bkashState();
   const sel = [].concat(req.body.num || []).filter((n) => list.includes(n));
   if (sel.length < 1 || sel.length > 2) return res.redirect('/admin?msg=' + encodeURIComponent('১টি বা ২টি নম্বর বেছে নিন।'));
-  const st = store.getSettings(); st.bkashActive = sel; store.saveSettings(st);
+  const st = await store.getSettings(); st.bkashActive = sel; await store.saveSettings(st);
   res.redirect('/admin?msg=' + encodeURIComponent('সেভ হয়েছে।'));
 });
 
-app.post('/admin/bkash-remove', adminAuth, (req, res) => {
+app.post('/admin/bkash-remove', adminAuth, async (req, res) => {
   const n = String(req.body.remove || '');
-  const { list } = bkashState();
+  const { list } = await bkashState();
   if (!list.includes(n)) return res.redirect('/admin');
   if (list.length <= 1) return res.redirect('/admin?msg=' + encodeURIComponent('শেষ নম্বরটি মুছা যাবে না।'));
-  const st = store.getSettings();
+  const st = await store.getSettings();
   st.bkashExtra = (st.bkashExtra || []).filter((x) => x !== n);
   st.bkashRemoved = [...new Set([...(st.bkashRemoved || []), n])];
   st.bkashActive = (st.bkashActive || []).filter((x) => x !== n);
-  store.saveSettings(st);
+  await store.saveSettings(st);
   res.redirect('/admin?msg=' + encodeURIComponent('নম্বর মুছে ফেলা হয়েছে।'));
 });
 
-app.post('/admin/bkash-add', adminAuth, (req, res) => {
+app.post('/admin/bkash-add', adminAuth, async (req, res) => {
   const n = String(req.body.number || '').replace(/\D/g, '');
   if (!/^01[3-9]\d{8}$/.test(n)) return res.redirect('/admin?msg=' + encodeURIComponent('নম্বর সঠিক নয়।'));
-  const st = store.getSettings();
+  const st = await store.getSettings();
   st.bkashRemoved = (st.bkashRemoved || []).filter((x) => x !== n);
-  if (!bkashState().list.includes(n) && !cfg.bkash.includes(n)) st.bkashExtra = [...(st.bkashExtra || []), n];
-  store.saveSettings(st);
+  if (!(await bkashState()).list.includes(n) && !cfg.bkash.includes(n)) st.bkashExtra = [...(st.bkashExtra || []), n];
+  await store.saveSettings(st);
   res.redirect('/admin?msg=' + encodeURIComponent('নম্বর যোগ হয়েছে। এবার চালু করতে টিক দিয়ে সেভ করুন।'));
 });
 
-app.get('/admin', adminAuth, (req, res) => {
+app.get('/admin', adminAuth, async (req, res) => {
   const filter = req.query.f || 'pending';
-  const apps = store.list().filter((a) => filter === 'all' || a.payment.status === filter);
+  const apps = (await store.list()).filter((a) => filter === 'all' || a.payment.status === filter);
   const label = { unpaid: 'অপরিশোধিত', pending: 'যাচাই বাকি', approved: 'অনুমোদিত', rejected: 'বাতিল' };
   const rows = apps.map((a) => `<tr>
     <td>${esc(a.data.name_bn || a.data.name_en || '—')}<br><small>${esc(a.data.phone || '')}</small></td>
@@ -189,25 +194,35 @@ app.get('/admin', adminAuth, (req, res) => {
 <title>অ্যাডমিন</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/style.css"></head><body>
 <header class="top"><div class="wrap"><b>${esc(cfg.site)} — অ্যাডমিন</b></div></header>
 <div class="wrap"><p class="hint">বিকাশ/নগদ/রকেট অ্যাপে TrxID ও টাকার পরিমাণ (৳${cfg.price}) মিলিয়ে তারপর অনুমোদন দিন।</p>
-${bkashPanel(req.query.msg)}
+${await bkashPanel(req.query.msg)}
 <div class="tabs">${tabs}</div>
 <div class="table-wrap"><table class="admin"><tr><th>আবেদনকারী</th><th>মাধ্যম / নম্বর</th><th>TrxID</th><th>সময়</th><th>অবস্থা</th><th></th></tr>
 ${rows || '<tr><td colspan="6">কিছু নেই</td></tr>'}</table></div></div></body></html>`);
 });
 
-app.post('/admin/:id/:action(approve|reject)', adminAuth, (req, res) => {
-  const a = store.get(req.params.id);
+app.post('/admin/:id/:action(approve|reject)', adminAuth, async (req, res) => {
+  const a = await store.get(req.params.id);
   if (!a) return res.status(404).send('পাওয়া যায়নি');
   a.payment.status = req.params.action === 'approve' ? 'approved' : 'rejected';
   a.payment.note = req.params.action === 'reject' ? String(req.body.note || 'পেমেন্ট যাচাই করা যায়নি') : '';
   a.payment.reviewedAt = new Date().toISOString();
-  store.save(a);
+  await store.save(a);
   res.redirect('/admin');
 });
 
 // Remove old personal data daily
-store.init().then(() => {
-  setInterval(() => store.purgeOlderThan(cfg.keepDays), 864e5).unref();
-  store.purgeOlderThan(cfg.keepDays);
+const purge = () => store.purgeOlderThan(cfg.keepDays).catch((e) => console.error('purge:', e.message));
+setInterval(purge, 864e5).unref();
+
+// Async errors -> 500 instead of hanging requests
+app.use((err, req, res, next) => {
+  console.error(err);
+  if (res.headersSent) return next(err);
+  if (req.path.startsWith('/api/')) return res.status(500).json({ error: 'সার্ভারে সমস্যা হয়েছে, একটু পরে আবার চেষ্টা করুন।' });
+  res.status(500).send('সার্ভারে সমস্যা হয়েছে, একটু পরে আবার চেষ্টা করুন।');
+});
+
+store.ready.then(() => {
+  purge();
   app.listen(cfg.port, () => console.log(`চালু হয়েছে: http://localhost:${cfg.port}  (অ্যাডমিন: /admin)`));
-}).catch((e) => { console.error('স্টোরেজ চালু করা যায়নি:', e); process.exit(1); });
+}).catch((e) => { console.error('ডাটাবেস চালু করা যায়নি:', e.message); process.exit(1); });
